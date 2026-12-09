@@ -16,6 +16,9 @@ const {
   normalizePreferences,
   DEFAULT_PREFERENCES,
   haversineKm,
+  requirementMatchesFoodItem,
+  validateAndNormalizePreferences,
+  compareByScoreAndId,
 } = require('../utils/redistributionPriority');
 
 const {
@@ -233,9 +236,16 @@ const serializeListing = (
   const waiting =
     getWaitingMetadata(data);
 
-  const distance = viewerLocation
+  const claimedByObj =
+    data.claimedBy && typeof data.claimedBy === 'object'
+      ? data.claimedBy
+      : null;
+
+  const distanceLocation = viewerLocation || claimedByObj?.location;
+
+  const distance = distanceLocation
     ? haversineKm(
-      viewerLocation,
+      distanceLocation,
       data.restaurantLocation
     )
     : null;
@@ -244,17 +254,12 @@ const serializeListing = (
     personalData?.personalFactors?.distanceKm !== undefined
       ? personalData.personalFactors.distanceKm
       : distance === null
-        ? null
+        ? (data.priorityFactors?.nearestDistanceKm ?? null)
         : Number(distance.toFixed(2));
 
   const restaurantObj =
     data.restaurantId && typeof data.restaurantId === 'object'
       ? data.restaurantId
-      : null;
-
-  const claimedByObj =
-    data.claimedBy && typeof data.claimedBy === 'object'
-      ? data.claimedBy
       : null;
 
   return {
@@ -332,7 +337,7 @@ const recalculatePriority = async (
   const recipients =
     await User.find({
       role: recipientRole,
-    }).select('location');
+    }).select('location role');
 
   const requirements =
     intendedRecipientType === 'human'
@@ -459,20 +464,21 @@ router.put(
   roleCheck('ngo', 'animal_husbandry', 'industry'),
   async (req, res) => {
     try {
-      const { preferences, reset } = req.body;
+      const { preferences, reset } = req.body || {};
       let updatedPreferences;
 
       if (reset) {
         updatedPreferences = { ...DEFAULT_PREFERENCES };
       } else {
-        if (!preferences || typeof preferences !== 'object') {
+        const validation = validateAndNormalizePreferences(preferences);
+        if (!validation.valid) {
           return res.status(400).json({
             success: false,
             data: {},
-            message: 'Invalid preferences payload provided',
+            message: validation.error,
           });
         }
-        updatedPreferences = normalizePreferences(preferences);
+        updatedPreferences = validation.preferences;
       }
 
       const updatedUser = await User.findByIdAndUpdate(
@@ -662,7 +668,11 @@ router.post(
               listing.foodType,
             quantityUnit:
               listing.quantityUnit,
-          }).select('ngo')
+          })
+            .select('ngo itemName')
+            .then((items) =>
+              items.filter((item) => requirementMatchesFoodItem(item, listing))
+            )
           : [];
 
       const relevantNgoIds =
@@ -799,17 +809,19 @@ router.get(
         urgency,
         demandMatch,
       } = req.query;
+      const radiusKm = Number(radius);
 
       const intendedRecipientType =
         intentByRole[
         req.user.role
         ];
+      const now = new Date();
 
       const query = {
         status: 'available',
 
         intendedRecipientType,
-        createdAt: { $gt: new Date(Date.now() - MAX_LISTING_AGE_MS) },
+        createdAt: { $gt: new Date(now.getTime() - MAX_LISTING_AGE_MS) },
         $or: [
           { pickupAvailableUntil: null },
           { pickupAvailableUntil: { $gt: new Date() } },
@@ -837,17 +849,6 @@ router.get(
       /**
        * Demand match filter.
        */
-      if (
-        demandMatch ===
-        'true'
-      ) {
-        query[
-          'priorityFactors.demandMatchScore'
-        ] = {
-          $gt: 0,
-        };
-      }
-
       /**
        * Priority score range.
        */
@@ -906,7 +907,8 @@ router.get(
        * Distance / radius filter.
        */
       if (
-        radius &&
+        Number.isFinite(radiusKm) &&
+        radiusKm > 0 &&
         req.user.location?.coordinates
           ?.length === 2 &&
         req.user.location.coordinates.some(
@@ -921,9 +923,7 @@ router.get(
               req.user.location,
 
             $maxDistance:
-              Number(
-                radius
-              ) * 1000,
+              radiusKm * 1000,
           },
         };
       }
@@ -944,6 +944,7 @@ router.get(
             : {
               priorityScore: -1,
               createdAt: 1,
+              _id: 1,
             };
 
       const [listings, requirements] = await Promise.all([
@@ -952,7 +953,7 @@ router.get(
           .populate('restaurantId', 'name organizationName phone address location')
           .populate('claimedBy', 'name organizationName role phone'),
         req.user.role === 'ngo'
-          ? NGORequirement.find({ status: 'active' }).lean()
+          ? NGORequirement.find({ ngo: req.user._id, status: 'active' }).lean()
           : Promise.resolve([]),
       ]);
 
@@ -962,6 +963,7 @@ router.get(
           recipient: req.user,
           requirements,
           preferences: req.user.priorityPreferences || DEFAULT_PREFERENCES,
+          now,
         });
 
         return serializeListing(
@@ -969,21 +971,19 @@ router.get(
           req.user.location,
           personalData
         );
-      });
+      }).filter((listing) => listing.personalScore !== null && (demandMatch !== 'true' || listing.personalFactors?.demandMatchScore > 0));
 
       /**
        * Sort listings.
        */
       if (sortBy === 'personal') {
-        data.sort(
-          (a, b) => (b.personalScore || 0) - (a.personalScore || 0)
-        );
+        data.sort(compareByScoreAndId('personalScore'));
       } else if (sortBy === 'distance') {
         data.sort((a, b) => {
-          if (a.distanceKm === null && b.distanceKm === null) return 0;
+          if (a.distanceKm === null && b.distanceKm === null) return compareByScoreAndId('priorityScore')(a, b);
           if (a.distanceKm === null) return 1;
           if (b.distanceKm === null) return -1;
-          return a.distanceKm - b.distanceKm;
+          return a.distanceKm - b.distanceKm || new Date(a.createdAt) - new Date(b.createdAt) || String(a._id).localeCompare(String(b._id));
         });
       } else if (sortBy === 'urgency') {
         const urgencyRank = {
@@ -996,18 +996,14 @@ router.get(
         data.sort(
           (a, b) =>
             urgencyRank[a.urgencyLevel] - urgencyRank[b.urgencyLevel] ||
-            b.priorityScore - a.priorityScore
+            compareByScoreAndId('priorityScore')(a, b)
         );
       } else if (sortBy === 'quantity') {
-        data.sort((a, b) => (b.quantity || 0) - (a.quantity || 0));
+        data.sort((a, b) => (b.quantity || 0) - (a.quantity || 0) || new Date(a.createdAt) - new Date(b.createdAt) || String(a._id).localeCompare(String(b._id)));
       } else if (sortBy === 'demand') {
-        data.sort(
-          (a, b) =>
-            (b.priorityFactors?.demandMatchScore || 0) -
-            (a.priorityFactors?.demandMatchScore || 0)
-        );
+        data.sort((a, b) => (b.personalFactors?.demandMatchScore ?? -Infinity) - (a.personalFactors?.demandMatchScore ?? -Infinity) || compareByScoreAndId('personalScore')(a, b));
       } else if (sortBy === 'priority') {
-        data.sort((a, b) => (b.priorityScore || 0) - (a.priorityScore || 0));
+        data.sort(compareByScoreAndId('priorityScore'));
       }
 
       return res.json({
@@ -1057,16 +1053,28 @@ router.get(
           })
           .populate(
             'claimedBy',
-            'name organizationName role phone'
+            'name organizationName role phone location'
           );
 
       const data =
         listings.map(
-          (listing) =>
-            serializeListing(
-              listing,
-              req.user.location
-            )
+          (listing) => {
+            const serialized = serializeListing(listing, null);
+            const nearestDistanceKm = listing.priorityFactors?.nearestDistanceKm;
+
+            // A claimed recipient's profile may not have usable coordinates.
+            // In that case, avoid reporting the donor-to-itself zero distance.
+            if (
+              listing.claimedBy &&
+              serialized.distanceKm === 0 &&
+              Number.isFinite(nearestDistanceKm) &&
+              nearestDistanceKm > 0
+            ) {
+              serialized.distanceKm = nearestDistanceKm;
+            }
+
+            return serialized;
+          }
         );
 
       return res.json({
@@ -1819,12 +1827,16 @@ router.put(
             createdAt: 1,
           });
 
+        const matchingRequirements = requirements.filter(
+          (requirement) => requirementMatchesFoodItem(requirement, listing)
+        );
+
         let remaining =
           listing.quantity;
 
         for (
           const requirement of
-          requirements
+          matchingRequirements
         ) {
           if (
             remaining <= 0

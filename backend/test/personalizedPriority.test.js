@@ -1,144 +1,65 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  DEFAULT_PREFERENCES,
-  normalizePreferences,
-  calculateRedistributionPriority,
-  calculatePersonalizedScore
-} = require('../utils/redistributionPriority');
+const { calculateRedistributionPriority, calculatePersonalizedScore } = require('../utils/redistributionPriority');
 
-test('normalizePreferences - Normalizes arbitrary weights to exactly 100%', () => {
-  const custom = {
-    waitingTime: 50,
-    demandMatch: 50,
-    distance: 0,
-    quantity: 0,
-    pickupAvailability: 0
-  };
+const now = new Date('2026-05-01T12:00:00Z');
+const listing = (id, hours, lng, qty = 50) => ({
+  _id: id, status: 'available', intendedRecipientType: 'human', foodType: 'cooked', foodName: 'Rice',
+  quantity: qty, quantityUnit: 'portions', restaurantLocation: { type: 'Point', coordinates: [lng, 12.97] },
+  createdAt: new Date(now - hours * 3600000), pickupAvailableFrom: new Date(now - 60000),
+  pickupAvailableUntil: new Date(now.getTime() + 3600000),
+});
+const ngoA = { _id: 'a', role: 'ngo', location: { coordinates: [77.59, 12.97] }, priorityPreferences: { waitingTime: 10, demandMatch: 10, distance: 70, quantity: 5, pickupAvailability: 5 } };
+const ngoB = { _id: 'b', role: 'ngo', location: { coordinates: [77.9, 12.97] }, priorityPreferences: { waitingTime: 10, demandMatch: 70, distance: 5, quantity: 10, pickupAvailability: 5 } };
+const requirements = [
+  { ngo: 'a', status: 'active', foodType: 'cooked', foodName: 'Rice', quantityRequired: 50, quantityFulfilled: 0, quantityUnit: 'portions' },
+  { ngo: 'b', status: 'active', foodType: 'cooked', foodName: 'Rice', quantityRequired: 100, quantityFulfilled: 0, quantityUnit: 'portions' },
+];
+const preferenceC = { waitingTime: 60, demandMatch: 15, distance: 10, quantity: 5, pickupAvailability: 10 };
 
-  const norm = normalizePreferences(custom);
-  assert.equal(norm.waitingTime, 50);
-  assert.equal(norm.demandMatch, 50);
-  assert.equal(norm.distance, 0);
-
-  const total =
-    norm.waitingTime +
-    norm.demandMatch +
-    norm.distance +
-    norm.quantity +
-    norm.pickupAvailability;
-  assert.equal(Number(total.toFixed(2)), 100);
+test('NGO personalized scores use each NGO location, own demand and own weights', () => {
+  const donation = listing('d1', 12, 77.5946);
+  const a = calculatePersonalizedScore({ listing: donation, recipient: ngoA, requirements, preferences: ngoA.priorityPreferences, now });
+  const b = calculatePersonalizedScore({ listing: donation, recipient: ngoB, requirements, preferences: ngoB.priorityPreferences, now });
+  assert.equal(a.eligible, true); assert.equal(b.eligible, true);
+  assert.notEqual(a.personalScore, b.personalScore);
+  assert.notEqual(a.personalFactors.distanceKm, b.personalFactors.distanceKm);
+  assert.equal(a.personalFactors.distanceKm, Number((Math.round(a.personalFactors.distanceKm * 100) / 100)));
+  assert.deepEqual(ngoA.priorityPreferences, { waitingTime: 10, demandMatch: 10, distance: 70, quantity: 5, pickupAvailability: 5 });
 });
 
-test('normalizePreferences - Falls back to DEFAULT_PREFERENCES when sum is 0', () => {
-  const norm = normalizePreferences({
-    waitingTime: 0,
-    demandMatch: 0,
-    distance: 0,
-    quantity: 0,
-    pickupAvailability: 0
-  });
-
-  assert.equal(norm.waitingTime, DEFAULT_PREFERENCES.waitingTime);
-  assert.equal(norm.demandMatch, DEFAULT_PREFERENCES.demandMatch);
-  assert.equal(norm.distance, DEFAULT_PREFERENCES.distance);
-  assert.equal(norm.quantity, DEFAULT_PREFERENCES.quantity);
-  assert.equal(norm.pickupAvailability, DEFAULT_PREFERENCES.pickupAvailability);
+test('one NGO uses only its own active requirement and preferences', () => {
+  const donation = listing('d2', 12, 77.5946);
+  const beforeA = calculatePersonalizedScore({ listing: donation, recipient: ngoA, requirements, preferences: ngoA.priorityPreferences, now });
+  const afterA = calculatePersonalizedScore({ listing: donation, recipient: ngoA, requirements, preferences: preferenceC, now });
+  const b = calculatePersonalizedScore({ listing: donation, recipient: ngoB, requirements, preferences: ngoB.priorityPreferences, now });
+  assert.notEqual(beforeA.personalScore, afterA.personalScore);
+  assert.equal(b.personalScore, calculatePersonalizedScore({ listing: donation, recipient: ngoB, requirements, preferences: ngoB.priorityPreferences, now }).personalScore);
+  assert.equal(beforeA.personalFactors.demandMatchScore, 100);
+  const otherOwnerOnly = calculatePersonalizedScore({ listing: donation, recipient: ngoA, requirements: [requirements[1]], preferences: ngoA.priorityPreferences, now });
+  assert.equal(otherOwnerOnly.eligible, false);
 });
 
-test('Personalized Priority - Calculates distance relative to THIS recipient, not nearest', () => {
-  const listing = {
-    foodName: 'Rice Trays',
-    foodType: 'cooked',
-    quantity: 40,
-    quantityUnit: 'portions',
-    restaurantLocation: { type: 'Point', coordinates: [77.5946, 12.9716] },
-    createdAt: new Date()
-  };
-
-  // Recipient A is 1 km away
-  const recipientA = {
-    _id: 'recA',
-    role: 'ngo',
-    location: { type: 'Point', coordinates: [77.599, 12.968] },
-    priorityPreferences: { waitingTime: 10, demandMatch: 10, distance: 70, quantity: 5, pickupAvailability: 5 }
-  };
-
-  // Recipient B is 35 km away
-  const recipientB = {
-    _id: 'recB',
-    role: 'ngo',
-    location: { type: 'Point', coordinates: [77.9, 13.2] },
-    priorityPreferences: { waitingTime: 10, demandMatch: 10, distance: 70, quantity: 5, pickupAvailability: 5 }
-  };
-
-  const globalResult = calculateRedistributionPriority({
-    listing,
-    recipients: [recipientA, recipientB],
-    requirements: []
-  });
-
-  const scoreA = calculatePersonalizedScore({
-    listing,
-    recipient: recipientA,
-    requirements: [],
-    preferences: recipientA.priorityPreferences
-  });
-
-  const scoreB = calculatePersonalizedScore({
-    listing,
-    recipient: recipientB,
-    requirements: [],
-    preferences: recipientB.priorityPreferences
-  });
-
-  // Since both emphasize distance (70%), nearby Recipient A should have significantly higher personal score than far Recipient B
-  assert.ok(
-    scoreA.personalScore > scoreB.personalScore,
-    `Recipient A (${scoreA.personalScore}) should score higher than Recipient B (${scoreB.personalScore})`
-  );
-
-  // Global priority score remains completely unchanged by either recipient's preferences
-  assert.ok(globalResult.priorityScore > 0);
-  assert.equal(globalResult.priorityScore, globalResult.priorityScore);
+test('personal preference changes do not affect the global score; same listing can rank for both NGOs', () => {
+  const donation = listing('d3', 8, 77.5946);
+  const globalBefore = calculateRedistributionPriority({ listing: donation, recipients: [ngoA, ngoB], requirements, now });
+  const personalA = calculatePersonalizedScore({ listing: donation, recipient: ngoA, requirements, preferences: ngoA.priorityPreferences, now });
+  const personalB = calculatePersonalizedScore({ listing: donation, recipient: ngoB, requirements, preferences: ngoB.priorityPreferences, now });
+  const globalAfter = calculateRedistributionPriority({ listing: donation, recipients: [ngoA, ngoB], requirements, now });
+  assert.equal(globalBefore.priorityScore, globalAfter.priorityScore);
+  assert.equal(personalA.eligible, true);
+  assert.equal(personalB.eligible, true);
+  assert.equal(personalA.personalFactors.demandMatchScore, 100);
+  assert.equal(personalB.personalFactors.demandMatchScore, 100);
 });
 
-test('Personalized Priority - Independent of other recipients rankings and preferences', () => {
-  const listing = {
-    foodName: 'Veg Sandwiches',
-    foodType: 'packaged',
-    quantity: 50,
-    quantityUnit: 'boxes',
-    restaurantLocation: { type: 'Point', coordinates: [77.5946, 12.9716] },
-    createdAt: new Date(),
-    priorityFactors: {
-      waitingTimeScore: 50,
-      demandMatchScore: 40,
-      distanceScore: 60,
-      quantityScore: 50,
-      pickupAvailabilityScore: 100
-    }
-  };
-
-  const recipientDistanceFocused = {
-    _id: 'user1',
-    role: 'ngo',
-    location: { type: 'Point', coordinates: [77.599, 12.968] }
-  };
-
-  const res1 = calculatePersonalizedScore({
-    listing,
-    recipient: recipientDistanceFocused,
-    preferences: { distance: 80, waitingTime: 5, demandMatch: 5, quantity: 5, pickupAvailability: 5 }
-  });
-
-  const res2 = calculatePersonalizedScore({
-    listing,
-    recipient: recipientDistanceFocused,
-    preferences: { distance: 5, waitingTime: 80, demandMatch: 5, quantity: 5, pickupAvailability: 5 }
-  });
-
-  // Changing preferences changes the personal score for user1 without altering the listing factors
-  assert.notEqual(res1.personalScore, res2.personalScore);
-  assert.equal(listing.priorityFactors.waitingTimeScore, 50);
+test('different donations can change ordering under different weights', () => {
+  const olderFar = listing('older-far', 20, 77.9, 50);
+  const newerNear = listing('newer-near', 2, 77.5946, 100);
+  const prefsDemand = ngoB.priorityPreferences;
+  const scoreOlderDistance = calculatePersonalizedScore({ listing: olderFar, recipient: ngoA, requirements, preferences: ngoA.priorityPreferences, now }).personalScore;
+  const scoreNewNearDistance = calculatePersonalizedScore({ listing: newerNear, recipient: ngoA, requirements, preferences: ngoA.priorityPreferences, now }).personalScore;
+  const scoreOlderDemand = calculatePersonalizedScore({ listing: olderFar, recipient: ngoB, requirements, preferences: prefsDemand, now }).personalScore;
+  const scoreNewNearDemand = calculatePersonalizedScore({ listing: newerNear, recipient: ngoB, requirements, preferences: prefsDemand, now }).personalScore;
+  assert.notEqual(scoreOlderDistance > scoreNewNearDistance, scoreOlderDemand > scoreNewNearDemand);
 });

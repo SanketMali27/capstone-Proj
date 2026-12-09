@@ -29,7 +29,7 @@ The score maps to application-level urgency:
 | 40–59 | MEDIUM |
 | 0–39 | NORMAL |
 
-These thresholds describe redistribution priority only. The weights and normalization ranges are configurable in `backend/utils/redistributionPriority.js`. Waiting time reaches its maximum over 24 hours, distance is normalized over 50 km, and quantity over 100 units. Demand match uses active NGO requirements with the same food type and quantity unit, considering unfulfilled quantity. The engine uses actual requirement records; it does not invent demand values.
+These thresholds describe operational donation priority only. Human donation ranking uses two separate layers. Global priority scores every eligible donation–NGO pair with fixed weights (waiting 35%, demand 30%, distance 20%, quantity suitability 10%, pickup readiness 5%) and stores the maximum pair score in `priorityScore`. An NGO feed independently scores each eligible donation against that NGO's location, active requirements and saved preference weights. NGO preferences do not change the global score or another NGO's ranking. The exact factors, eligibility rules, tie-breaking and demo setup are documented in [docs/ranking-demo.md](docs/ranking-demo.md). Scores are not food-safety or freshness assessments, and ranking does not allocate or reserve donations.
 
 Donation and recipient locations use GeoJSON coordinates and MongoDB `2dsphere` indexes. Distances are calculated with the haversine formula. Maps are displayed with Leaflet and React Leaflet.
 
@@ -55,7 +55,7 @@ Animal and industry intent is donor-declared. FoodBridge does not automatically 
 ### NGO
 
 1. Create, edit, pause, activate, or delete food requirements.
-2. Browse human-intended donations, sorted by priority by default.
+2. Browse eligible human-intended donations, sorted by your personalised match by default; global priority is a separate sort option.
 3. Filter by food type, distance radius, quantity, priority range, urgency, or demand match.
 4. Request a donation. After the donor accepts, confirm pickup to complete it and update fulfilled requirement quantity.
 

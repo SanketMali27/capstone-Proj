@@ -19,9 +19,7 @@ export default function Register() {
     address: '',
     organizationName: '',
     animalType: '',
-    industryType: '',
-    longitude: '77.5946',
-    latitude: '12.9716'
+    industryType: ''
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -38,10 +36,7 @@ export default function Register() {
     setError('');
 
     try {
-      const data = await register({
-        ...form,
-        coordinates: [Number(form.longitude), Number(form.latitude)]
-      });
+      const data = await register(form);
       navigate(roleDashboardMap[data.user.role]);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to register');
@@ -111,23 +106,9 @@ export default function Register() {
           value={form.address}
           onChange={(event) => updateField('address', event.target.value)}
           className="md:col-span-2 rounded-2xl border border-stone-200 px-4 py-3 outline-none focus:border-bridge-500"
+          required
         />
-        <input
-          type="number"
-          step="0.0001"
-          placeholder="Longitude"
-          value={form.longitude}
-          onChange={(event) => updateField('longitude', event.target.value)}
-          className="rounded-2xl border border-stone-200 px-4 py-3 outline-none focus:border-bridge-500"
-        />
-        <input
-          type="number"
-          step="0.0001"
-          placeholder="Latitude"
-          value={form.latitude}
-          onChange={(event) => updateField('latitude', event.target.value)}
-          className="rounded-2xl border border-stone-200 px-4 py-3 outline-none focus:border-bridge-500"
-        />
+        <p className="md:col-span-2 -mt-2 text-xs text-slate-500">FoodBridge will find the location coordinates from this address.</p>
 
         {showAnimalType ? (
           <input

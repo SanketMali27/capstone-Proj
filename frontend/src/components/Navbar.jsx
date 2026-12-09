@@ -3,11 +3,11 @@ import { useAuth } from '../context/AuthContext';
 import NotificationBell from './NotificationBell';
 
 const navigationByRole = {
-  restaurant: [{ label: 'Dashboard', to: '/restaurant/dashboard' }, { label: 'Add Donation', to: '/restaurant/add-listing' }, { label: 'My Donations', to: '/restaurant/listings' }, { label: 'Analytics', to: '/restaurant/analytics' }],
-  ngo: [{ label: 'Dashboard', to: '/ngo/dashboard' }, { label: 'Available Donations', to: '/ngo/available-food' }, { label: 'Requests and Pickups', to: '/ngo/claimed-food' }],
-  animal_husbandry: [{ label: 'Dashboard', to: '/animal/dashboard' }, { label: 'Available Donations', to: '/animal/available-food' }, { label: 'Requests and Pickups', to: '/animal/requests' }],
-  industry: [{ label: 'Dashboard', to: '/industry/dashboard' }, { label: 'Available Donations', to: '/industry/available-food' }, { label: 'Requests and Pickups', to: '/industry/requests' }],
-  admin: [{ label: 'Dashboard', to: '/admin/dashboard' }]
+  restaurant: [{ label: 'Dashboard', to: '/restaurant/dashboard' }, { label: 'Add Donation', to: '/restaurant/add-listing' }, { label: 'My Donations', to: '/restaurant/listings' }, { label: 'Analytics', to: '/restaurant/analytics' }, { label: 'Profile', to: '/profile' }],
+  ngo: [{ label: 'Dashboard', to: '/ngo/dashboard' }, { label: 'Available Donations', to: '/ngo/available-food' }, { label: 'Requests and Pickups', to: '/ngo/claimed-food' }, { label: 'Profile', to: '/profile' }],
+  animal_husbandry: [{ label: 'Dashboard', to: '/animal/dashboard' }, { label: 'Available Donations', to: '/animal/available-food' }, { label: 'Requests and Pickups', to: '/animal/requests' }, { label: 'Profile', to: '/profile' }],
+  industry: [{ label: 'Dashboard', to: '/industry/dashboard' }, { label: 'Available Donations', to: '/industry/available-food' }, { label: 'Requests and Pickups', to: '/industry/requests' }, { label: 'Profile', to: '/profile' }],
+  admin: [{ label: 'Dashboard', to: '/admin/dashboard' }, { label: 'Profile', to: '/profile' }]
 };
 
 export default function Navbar() {

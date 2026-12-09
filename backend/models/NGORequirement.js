@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const ngoRequirementSchema = new mongoose.Schema({
   ngo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   foodType: { type: String, required: true, trim: true, lowercase: true },
+  itemName: { type: String, trim: true, lowercase: true, default: '' },
   quantityRequired: { type: Number, required: true, min: 0 },
   quantityFulfilled: { type: Number, default: 0, min: 0 },
   quantityUnit: { type: String, enum: ['kg', 'litres', 'portions', 'boxes'], default: 'portions' },

@@ -17,6 +17,7 @@ import IndustryDashboard from './pages/industry/IndustryDashboard';
 import AvailableForIndustry from './pages/industry/AvailableForIndustry';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import RecipientRequests from './pages/RecipientRequests';
+import Profile from './pages/Profile';
 
 
 export default function App() {
@@ -28,6 +29,10 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+
+          <Route element={<ProtectedRoute roles={['restaurant', 'ngo', 'animal_husbandry', 'industry', 'admin']} />}>
+            <Route path="/profile" element={<Profile />} />
+          </Route>
 
           <Route element={<ProtectedRoute roles={['restaurant']} />}>
             <Route path="/restaurant/dashboard" element={<RestaurantDashboard />} />

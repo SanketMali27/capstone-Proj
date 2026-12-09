@@ -5,6 +5,7 @@ import api from '../../utils/api';
 
 const INITIAL_FORM = {
   foodType: 'cooked',
+  itemName: '',
   quantityRequired: '',
   quantityUnit: 'portions',
 };
@@ -167,6 +168,9 @@ export default function NGODashboard() {
         foodType:
           form.foodType,
 
+        itemName:
+          form.itemName.trim(),
+
         quantityRequired:
           quantity,
 
@@ -215,6 +219,9 @@ export default function NGODashboard() {
       foodType:
         item.foodType ||
         'cooked',
+
+      itemName:
+        item.itemName || '',
 
       quantityRequired:
         item.quantityRequired ??
@@ -478,7 +485,7 @@ export default function NGODashboard() {
           onSubmit={
             saveRequirement
           }
-          className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4"
+          className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-5"
         >
           {/* Food type */}
           <div>
@@ -511,6 +518,30 @@ export default function NGODashboard() {
                 )
               )}
             </select>
+          </div>
+
+          {/* Optional item-level demand */}
+          <div>
+            <label
+              htmlFor="itemName"
+              className="mb-2 block text-sm font-medium text-slate-700"
+            >
+              Food item
+            </label>
+            <input
+              id="itemName"
+              type="search"
+              list="food-item-options"
+              placeholder="Search: chapati, rice, dal..."
+              value={form.itemName}
+              onChange={(e) => updateForm('itemName', e.target.value)}
+              className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-100"
+            />
+            <datalist id="food-item-options">
+              {['Chapati', 'Rice', 'Dal', 'Roti', 'Curry', 'Bread', 'Vegetables', 'Milk', 'Biryani', 'Other'].map((item) => (
+                <option key={item} value={item} />
+              ))}
+            </datalist>
           </div>
 
           {/* Quantity */}
@@ -686,8 +717,7 @@ export default function NGODashboard() {
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold capitalize text-slate-900">
-                              {item.foodType ||
-                                'Food'}
+                              {item.itemName || item.foodType || 'Food'}
                             </h3>
 
                             <span

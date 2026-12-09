@@ -61,7 +61,7 @@ export default function FoodCard({ listing, actionLabel, onAction, note }) {
               className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700"
               title="Platform-wide urgency score (0-100)"
             >
-              Global Priority {Math.round(listing.priorityScore || 0)}
+              Global Priority {Number.isFinite(listing.priorityScore) ? listing.priorityScore.toFixed(2) : '—'}
             </span>
 
             {/* Recipient's Personalized Priority Score if available */}
@@ -71,7 +71,7 @@ export default function FoodCard({ listing, actionLabel, onAction, note }) {
                 title="Ranked according to your saved priority preferences"
               >
                 <Sparkles className="h-3 w-3" />
-                Personal Match {Math.round(listing.personalScore)}
+                Personalised Match {listing.personalScore.toFixed(2)}
               </span>
             )}
           </div>
@@ -134,6 +134,23 @@ export default function FoodCard({ listing, actionLabel, onAction, note }) {
             </span>
           </p>
         </div>
+
+        {listing.personalScore !== null && listing.appliedWeights && (
+          <details className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 text-xs text-slate-700">
+            <summary className="cursor-pointer font-semibold text-emerald-900">Your personalised factor scores and weights</summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {[
+                ['Waiting time', 'waitingTime', 'waitingTimeScore'],
+                ['Demand match', 'demandMatch', 'demandMatchScore'],
+                ['Distance', 'distance', 'distanceScore'],
+                ['Quantity suitability', 'quantity', 'quantityScore'],
+                ['Pickup readiness', 'pickupAvailability', 'pickupAvailabilityScore'],
+              ].map(([label, key, scoreKey]) => (
+                <p key={key}>{label}: {Number(personalFactors[scoreKey] ?? 0).toFixed(2)} × {Number(listing.appliedWeights[key] ?? 0).toFixed(2)}%</p>
+              ))}
+            </div>
+          </details>
+        )}
 
         {/* Delivery & Pickup Responsibility Notice */}
         <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4 text-xs text-slate-600">

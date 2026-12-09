@@ -25,7 +25,10 @@ const foodListingSchema = new mongoose.Schema({
     pickupAvailabilityScore: { type: Number, default: 0 },
     waitingMinutes: { type: Number, default: 0 },
     nearestDistanceKm: { type: Number, default: null },
-    matchingRequirementCount: { type: Number, default: 0 }
+    matchingRequirementCount: { type: Number, default: 0 },
+    eligiblePairCount: { type: Number, default: 0 },
+    hasEligibleNgo: { type: Boolean, default: false },
+    outstandingDemand: { type: Number, default: null }
   },
   pickupAvailableFrom: { type: Date, default: Date.now },
   pickupAvailableUntil: { type: Date, default: null },

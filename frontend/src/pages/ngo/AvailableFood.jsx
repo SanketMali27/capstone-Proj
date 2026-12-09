@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SlidersHorizontal, Filter } from 'lucide-react';
 import FoodCard from '../../components/FoodCard';
 import EmptyState from '../../components/EmptyState';
@@ -10,7 +10,7 @@ export default function AvailableFood() {
   const [listings, setListings] = useState([]);
   const [filters, setFilters] = useState({
     foodType: '',
-    radius: '50',
+    radius: '',
     minQuantity: '',
     maxQuantity: '',
     minPriorityScore: '',
@@ -20,20 +20,25 @@ export default function AvailableFood() {
     demandMatch: ''
   });
   const [showPreferences, setShowPreferences] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const requestSequence = useRef(0);
   const { listingEvents } = useSocket() || {};
 
   const fetchListings = async () => {
+    const requestId = ++requestSequence.current;
     try {
       setLoading(true);
-      const response = await api.get('/food', { params: filters });
-      setListings(response.data.data || []);
       setError('');
+      const response = await api.get('/food', { params: filters });
+      if (requestId !== requestSequence.current) return;
+      setListings(response.data.data || []);
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Failed to load available food');
+      if (requestId === requestSequence.current) {
+        setError(requestError.response?.data?.message || 'Failed to load available food');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   };
 
@@ -71,11 +76,10 @@ export default function AvailableFood() {
         <button
           type="button"
           onClick={() => setShowPreferences((prev) => !prev)}
-          className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition ${
-            showPreferences
+          className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-semibold transition ${showPreferences
               ? 'bg-slate-900 text-white border-slate-900'
               : 'border-stone-300 bg-white text-slate-800 hover:bg-stone-50'
-          }`}
+            }`}
         >
           <SlidersHorizontal className="h-4 w-4" />
           {showPreferences ? 'Hide Priority Preferences' : 'Tune Ranking Preferences'}
@@ -162,7 +166,7 @@ export default function AvailableFood() {
 
         <div className="mt-3 flex flex-wrap items-center justify-between text-xs text-slate-500 pt-2 border-t border-stone-100">
           <span>
-            {listings.length} {listings.length === 1 ? 'donation' : 'donations'} currently available
+            {loading ? 'Updating available donations...' : error ? 'Results unavailable' : `${listings.length} ${listings.length === 1 ? 'donation' : 'donations'} currently available`}
           </span>
           <span>
             Pickup responsibility: Your organization arranges pickup using its own transport.
@@ -176,7 +180,11 @@ export default function AvailableFood() {
 
       {/* Listings Stream */}
       <div className="grid gap-5">
-        {listings.map((listing) => (
+        {loading ? (
+          <div role="status" className="rounded-[2rem] border border-stone-200 bg-white p-8 text-center text-sm text-slate-500">
+            Loading available donations...
+          </div>
+        ) : !error && listings.map((listing) => (
           <FoodCard
             key={listing._id}
             listing={listing}

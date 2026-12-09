@@ -57,6 +57,12 @@ export function AuthProvider({ children }) {
     return response.data.data;
   };
 
+  const updateProfile = async (payload) => {
+    const response = await api.put('/auth/profile', payload);
+    setUser(response.data.data);
+    return response.data.data;
+  };
+
   const logout = () => {
     localStorage.removeItem('foodbridge_token');
     setToken(null);
@@ -71,6 +77,7 @@ export function AuthProvider({ children }) {
         loading,
         login,
         register,
+        updateProfile,
         logout,
         roleDashboardMap
       }}

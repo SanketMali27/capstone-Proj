@@ -8,9 +8,9 @@ router.use(auth, roleCheck('ngo'));
 
 router.post('/', async (req, res) => {
   try {
-    const { foodType, quantityRequired, quantityUnit, status, coordinates } = req.body;
+    const { foodType, itemName, quantityRequired, quantityUnit, status, coordinates } = req.body;
     const requirement = await NGORequirement.create({
-      ngo: req.user._id, foodType, quantityRequired: Number(quantityRequired), quantityUnit,
+      ngo: req.user._id, foodType, itemName: String(itemName || '').trim().toLowerCase(), quantityRequired: Number(quantityRequired), quantityUnit,
       status: status || 'active', location: { type: 'Point', coordinates: Array.isArray(coordinates) ? coordinates : req.user.location.coordinates }
     });
     res.status(201).json({ success: true, data: requirement, message: 'Requirement created' });
@@ -26,8 +26,11 @@ router.get('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const allowed = ['foodType', 'quantityRequired', 'quantityUnit', 'status', 'coordinates'];
+    const allowed = ['foodType', 'itemName', 'quantityRequired', 'quantityUnit', 'status', 'coordinates'];
     const update = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowed.includes(key)));
+    if (Object.prototype.hasOwnProperty.call(update, 'itemName')) {
+      update.itemName = String(update.itemName || '').trim().toLowerCase();
+    }
     if (update.coordinates) { update.location = { type: 'Point', coordinates: update.coordinates }; delete update.coordinates; }
     const requirement = await NGORequirement.findOneAndUpdate({ _id: req.params.id, ngo: req.user._id }, update, { new: true, runValidators: true });
     if (!requirement) return res.status(404).json({ success: false, data: {}, message: 'Requirement not found' });

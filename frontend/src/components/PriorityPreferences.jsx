@@ -20,8 +20,8 @@ const FACTOR_INFO = [
   },
   {
     key: 'quantity',
-    label: 'Quantity Scale',
-    description: 'Prioritize larger batches vs smaller individual donations'
+    label: 'Quantity Suitability',
+    description: 'Prioritize quantities that fit your compatible outstanding demand'
   },
   {
     key: 'pickupAvailability',
@@ -68,10 +68,17 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
     (Number(preferences.quantity) || 0) +
     (Number(preferences.pickupAvailability) || 0);
 
-  const getNormalized = (value) => {
-    if (totalRaw <= 0) return 0;
-    return Math.round(((Number(value) || 0) / totalRaw) * 100);
-  };
+  const normalizedPreferences = (() => {
+    const keys = FACTOR_INFO.map(({ key }) => key);
+    const result = Object.fromEntries(keys.map((key) => [
+      key,
+      totalRaw > 0 ? Number((((Number(preferences[key]) || 0) / totalRaw) * 100).toFixed(2)) : 0,
+    ]));
+    const roundedTotal = Object.values(result).reduce((sum, value) => sum + value, 0);
+    const adjustmentKey = keys.reduce((largest, key) => result[key] > result[largest] ? key : largest, keys[0]);
+    if (totalRaw > 0) result[adjustmentKey] = Number((result[adjustmentKey] + 100 - roundedTotal).toFixed(2));
+    return result;
+  })();
 
   const handleSliderChange = (key, val) => {
     setPreferences((prev) => ({
@@ -147,7 +154,7 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
         </div>
         <div className="rounded-2xl bg-stone-50 px-4 py-2 text-right">
           <p className="text-xs uppercase tracking-wider text-slate-500">Normalized Total</p>
-          <p className="text-lg font-bold text-slate-800">100%</p>
+          <p className="text-lg font-bold text-slate-800">{totalRaw > 0 ? '100.00%' : '0%'}</p>
         </div>
       </div>
 
@@ -155,7 +162,7 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           {FACTOR_INFO.map((factor) => {
             const currentVal = Number(preferences[factor.key]) || 0;
-            const normalizedPercent = getNormalized(currentVal);
+            const normalizedPercent = normalizedPreferences[factor.key].toFixed(2);
 
             return (
               <div
@@ -164,7 +171,7 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-800">{factor.label}</span>
+                    <label htmlFor={`priority-${factor.key}`} className="text-sm font-semibold text-slate-800">{factor.label}</label>
                     <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
                       {normalizedPercent}%
                     </span>
@@ -176,6 +183,7 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
 
                 <div className="mt-4 pt-2">
                   <input
+                    id={`priority-${factor.key}`}
                     type="range"
                     min="0"
                     max="100"
@@ -183,6 +191,8 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
                     value={currentVal}
                     onChange={(e) => handleSliderChange(factor.key, e.target.value)}
                     className="h-2 w-full cursor-pointer accent-slate-900"
+                    aria-label={`${factor.label} preference weight`}
+                    aria-valuetext={`${normalizedPercent}% of normalized ranking weight`}
                   />
                   <div className="mt-1 flex justify-between text-[11px] text-slate-500">
                     <span>Low (0%)</span>
@@ -227,7 +237,7 @@ export default function PriorityPreferences({ onPreferencesUpdated }) {
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || totalRaw <= 0}
               className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save Preferences'}

@@ -13,6 +13,36 @@ import {
 import { PlusCircle, Info, AlertTriangle, CheckCircle } from 'lucide-react';
 import api from '../../utils/api';
 
+const SAMPLE_WEEKLY_PATTERN = [
+  { day: 'Sunday', averageWaste: 1.8, averageClaimed: 3.4 },
+  { day: 'Monday', averageWaste: 1.2, averageClaimed: 2.8 },
+  { day: 'Tuesday', averageWaste: 2.1, averageClaimed: 3.6 },
+  { day: 'Wednesday', averageWaste: 1.5, averageClaimed: 4.1 },
+  { day: 'Thursday', averageWaste: 2.4, averageClaimed: 3.2 },
+  { day: 'Friday', averageWaste: 1.1, averageClaimed: 4.5 },
+  { day: 'Saturday', averageWaste: 2.7, averageClaimed: 3.9 }
+];
+
+const buildSampleMonthlyTrend = () => {
+  const sampleValues = [
+    { recordedWaste: 18, redistributedClaimed: 32 },
+    { recordedWaste: 15, redistributedClaimed: 38 },
+    { recordedWaste: 21, redistributedClaimed: 42 },
+    { recordedWaste: 13, redistributedClaimed: 46 },
+    { recordedWaste: 17, redistributedClaimed: 51 },
+    { recordedWaste: 11, redistributedClaimed: 58 }
+  ];
+  const now = new Date();
+
+  return sampleValues.map((values, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1);
+    return {
+      month: date.toLocaleDateString('en', { month: 'short' }),
+      ...values
+    };
+  });
+};
+
 export default function WasteAnalytics() {
   const [error, setError] = useState('');
   const [summary, setSummary] = useState(null);
@@ -125,6 +155,16 @@ export default function WasteAnalytics() {
         }
       ]
     : [];
+
+  const hasWeeklyChartData = weeklyPattern.some(
+    (item) => Number(item.averageWaste) > 0 || Number(item.averageClaimed) > 0
+  );
+  const weeklyChartData = hasWeeklyChartData ? weeklyPattern : SAMPLE_WEEKLY_PATTERN;
+  const monthlyTrend = summary?.monthlyTrend || [];
+  const hasMonthlyChartData = monthlyTrend.some(
+    (item) => Number(item.recordedWaste) > 0 || Number(item.redistributedClaimed) > 0
+  );
+  const monthlyChartData = hasMonthlyChartData ? monthlyTrend : buildSampleMonthlyTrend();
 
   return (
     <div className="space-y-8">
@@ -275,11 +315,14 @@ export default function WasteAnalytics() {
             <h2 className="text-xl font-semibold text-slate-900">Day-wise Historical Average</h2>
             <span className="text-xs text-slate-500">Recorded Surplus & Waste (kg)</span>
           </div>
+          {!hasWeeklyChartData && (
+            <p className="mt-1 text-xs text-amber-700">Example data shown until you have recorded history.</p>
+          )}
 
           <div className="mt-6 h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={weeklyPattern}
+                data={weeklyChartData}
                 margin={{ top: 10, right: 10, left: 0, bottom: 10 }}
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
@@ -314,11 +357,14 @@ export default function WasteAnalytics() {
             <h2 className="text-xl font-semibold text-slate-900">Monthly Surplus Trends</h2>
             <span className="text-xs text-slate-500">Last 6 Months</span>
           </div>
+          {!hasMonthlyChartData && (
+            <p className="mt-1 text-xs text-amber-700">Example data shown until you have recorded history.</p>
+          )}
 
           <div className="mt-6 h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={summary?.monthlyTrend || []}
+                data={monthlyChartData}
                 margin={{ top: 10, right: 10, left: 0, bottom: 10 }}
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
